@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Skyline City Grand Prix — Polygon Kart Racing</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden; background: #1a7fe8;
+    font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif; color: #fff;
+    user-select: none;
+  }
+  #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  body.menu .hud { display: none !important; }
+  .hud {
+    position: fixed; pointer-events: none; z-index: 5;
+    text-shadow: 0 3px 0 rgba(10,40,80,.45), 0 6px 20px rgba(0,20,50,.55);
+  }
+  /* position, top-left corner */
+  #pos {
+    left: 50%; top: 10px; transform: translateX(-50%);
+    font-size: 92px; font-weight: 900; font-style: italic; line-height: .9;
+    -webkit-text-stroke: 3px rgba(8,30,70,.85);
+  }
+  #pos small { font-size: 36px; color: #ffd94d; }
+  #posLabel { display: none; }
+  /* lap + clock, top-right corner */
+  .chip {
+    background: linear-gradient(90deg, rgba(8,24,52,.82), rgba(8,24,52,.45));
+    padding: 5px 34px 5px 16px; clip-path: polygon(0 0, 100% 0, calc(100% - 18px) 100%, 0 100%);
+  }
+  #lap { left: 0; top: 16px; font-size: 40px; font-weight: 900; font-style: italic; line-height: 1; }
+  #lap small { font-size: 17px; letter-spacing: 3px; color: #ffd94d; font-style: normal; margin-right: 8px; }
+  #timer { left: 0; top: 72px; font-size: 30px; font-weight: 900; color: #fff; }
+  #bestLap { left: 0; top: 122px; font-size: 19px; font-weight: 800; color: #bfe3ff; }
+  /* speedometer, bottom-right corner */
+  #speedo { right: 8px; bottom: 4px; width: 248px; height: 248px; }
+  #speed {
+    right: 34px; bottom: 26px; width: 196px; text-align: center;
+    font-size: 52px; font-weight: 900; font-style: italic; line-height: .9;
+  }
+  #speed small { font-size: 19px; color: #ffd94d; }
+  /* item slot, bottom-left corner */
+  #item {
+    left: 24px; bottom: 22px; width: 122px; height: 122px;
+    border: 5px solid rgba(255,255,255,.95); border-radius: 24px;
+    background: linear-gradient(160deg, rgba(18,58,122,.88), rgba(90,30,140,.88));
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    box-shadow: 0 12px 32px rgba(0,20,50,.5);
+  }
+  #itemIcon { font-size: 54px; line-height: 1.05; }
+  #itemName { font-size: 14px; font-weight: 900; letter-spacing: 1px; text-align: center; padding: 0 4px; }
+  #itemHint { left: 28px; bottom: 152px; font-size: 14px; font-weight: 800; letter-spacing: 2px; color: #eaf6ff; }
+  /* minimap, left edge centre */
+  #map {
+    left: 6px; top: 168px;
+    width: 172px; height: 172px;
+    filter: drop-shadow(0 4px 10px rgba(0,20,50,.55));
+  }
+  /* drift charge, thin bar along the very bottom centre */
+  #driftWrap {
+    left: 50%; bottom: 26px; transform: translateX(-50%);
+    width: 330px; text-align: center; font-weight: 900; letter-spacing: 3px;
+    font-size: 14px; color: #eaf6ff;
+  }
+  #driftBar {
+    height: 15px; border: 3px solid #fff; border-radius: 99px;
+    background: rgba(0,20,50,.45); overflow: hidden; margin-top: 5px;
+  }
+  #driftFill { height: 100%; width: 0%; background: linear-gradient(90deg,#37e0ff,#7a5cff,#ff4fd8); }
+  /* transient centre messages only (countdown, lap calls) */
+  #bigMsg {
+    left: 50%; top: 30%; transform: translate(-50%,-50%);
+    font-size: 128px; font-weight: 900; font-style: italic; text-align: center;
+    color: #fff; letter-spacing: 2px; white-space: nowrap;
+  }
+  #subMsg {
+    left: 50%; top: calc(30% + 92px); transform: translateX(-50%);
+    font-size: 30px; font-weight: 900; letter-spacing: 3px; color: #ffd94d; white-space: nowrap;
+  }
+  /* ---- cover / menu: title high, one story line, start low; kart owns centre */
+  #menu {
+    position: fixed; inset: 0; z-index: 10; pointer-events: none;
+    display: flex; flex-direction: column; align-items: center;
+  }
+  #menuTitle {
+    margin-top: 3.2vh; text-align: center; line-height: .92;
+    font-size: clamp(56px, 10.5vw, 138px); font-weight: 900; font-style: italic;
+    letter-spacing: 1px; color: #fff;
+    text-shadow: 0 4px 0 #123a7a, 0 8px 0 rgba(200,31,46,.85), 0 18px 44px rgba(0,30,70,.6);
+  }
+  #menuTitle .gold { color: #ffd94d; }
+  #menuStory {
+    margin-top: 1.4vh; font-size: clamp(17px, 2.6vw, 30px); font-weight: 900;
+    letter-spacing: 1px; color: #fff; text-align: center; padding: 0 16px;
+    text-shadow: 0 3px 0 rgba(10,40,80,.6), 0 8px 24px rgba(0,20,50,.65);
+  }
+  #menuStory b { color: #ffd94d; }
+  #menuSpacer { flex: 1; }
+  #startBtn {
+    pointer-events: auto; cursor: pointer; border: none;
+    font: inherit; font-size: clamp(26px, 3.6vw, 40px); font-weight: 900; font-style: italic;
+    letter-spacing: 2px; color: #fff; padding: 18px 74px; border-radius: 99px;
+    background: linear-gradient(180deg, #ff5a4d, #c81f2e);
+    box-shadow: 0 10px 0 #7d1019, 0 22px 44px rgba(0,20,50,.55);
+    transition: transform .08s;
+  }
+  #startBtn:hover { transform: scale(1.05); }
+  #startBtn:active { transform: translateY(6px); box-shadow: 0 4px 0 #7d1019; }
+  #menuControls {
+    margin: 2.2vh 0 3vh; font-size: clamp(13px, 1.7vw, 18px); font-weight: 800;
+    letter-spacing: 1px; color: #eaf6ff; text-align: center; padding: 0 14px;
+    text-shadow: 0 2px 0 rgba(10,40,80,.65), 0 6px 18px rgba(0,20,50,.6);
+  }
+  /* ---- finish panel, parked on the right so the kart stays visible */
+  #finish {
+    position: fixed; right: 4vw; top: 50%; transform: translateY(-50%);
+    z-index: 10; width: min(430px, 88vw); display: none;
+    background: linear-gradient(165deg, rgba(10,42,92,.93), rgba(58,20,84,.93));
+    border: 4px solid rgba(255,217,77,.9); border-radius: 28px;
+    padding: 26px 30px 24px; box-shadow: 0 26px 60px rgba(0,15,40,.6);
+    text-align: center;
+  }
+  #finish h1 { margin: 0; font-size: 52px; font-style: italic; font-weight: 900; line-height: 1; }
+  #finish .cup { font-size: 64px; line-height: 1.15; }
+  #finishGrade { font-size: 30px; font-weight: 900; color: #ffd94d; letter-spacing: 2px; }
+  #podium { margin: 14px 0 6px; text-align: left; font-size: 21px; font-weight: 800; line-height: 1.55; }
+  #podium .me { color: #ffd94d; }
+  #finishStats { font-size: 17px; font-weight: 700; color: #cfeaff; line-height: 1.5; }
+  #againBtn {
+    margin-top: 16px; cursor: pointer; border: none; font: inherit;
+    font-size: 24px; font-weight: 900; font-style: italic; letter-spacing: 1px;
+    color: #fff; padding: 13px 46px; border-radius: 99px;
+    background: linear-gradient(180deg, #ff5a4d, #c81f2e);
+    box-shadow: 0 7px 0 #7d1019;
+  }
+  #pauseTag {
+    left: 50%; top: 16%; transform: translateX(-50%);
+    font-size: 44px; font-weight: 900; font-style: italic; letter-spacing: 4px; display: none;
+  }
+  /* touch controls */
+  .touch {
+    position: fixed; z-index: 8; display: none; pointer-events: auto;
+    width: 84px; height: 84px; border-radius: 50%; border: 3px solid rgba(255,255,255,.8);
+    background: rgba(10,42,92,.55); color: #fff; font-size: 34px; font-weight: 900;
+    align-items: center; justify-content: center; touch-action: none;
+  }
+  body.touch .touch { display: flex; }
+  #tLeft { left: 18px; bottom: 168px; }
+  #tRight { left: 118px; bottom: 168px; }
+  #tGas { right: 18px; bottom: 168px; background: rgba(20,130,60,.6); }
+  #tBrake { right: 118px; bottom: 168px; background: rgba(180,30,40,.6); }
+  #tItem { right: 18px; bottom: 268px; font-size: 20px; }
+  #tDrift { left: 18px; bottom: 268px; font-size: 20px; }
+  #testResult { display: none; }
+  @media (max-width: 760px) {
+    #pos { font-size: 64px; } #lap { font-size: 40px; }
+    #speed { font-size: 38px; } #speedo { width: 168px; height: 168px; } #map { width: 104px; height: 104px; }
+    #item { width: 92px; height: 92px; } #itemIcon { font-size: 40px; }
+    #bigMsg { font-size: 76px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<div class="hud" id="pos">8<small>th</small></div>
+<div class="hud" id="posLabel">POSITION</div>
+<div class="hud chip" id="lap"><small>LAP</small>1/3</div>
+<div class="hud chip" id="timer">0:00.0</div>
+<div class="hud chip" id="bestLap"></div>
+<canvas class="hud" id="speedo" width="496" height="496"></canvas>
+<div class="hud" id="speed">0<small> km/h</small></div>
+<div class="hud" id="itemHint">ITEM [SPACE]</div>
+<div class="hud" id="item"><div id="itemIcon">·</div><div id="itemName">NO ITEM</div></div>
+<canvas class="hud" id="map" width="316" height="316"></canvas>
+<div class="hud" id="driftWrap">DRIFT BOOST<div id="driftBar"><div id="driftFill"></div></div></div>
+<div class="hud" id="bigMsg"></div>
+<div class="hud" id="subMsg"></div>
+<div class="hud" id="pauseTag">PAUSED — P TO RESUME</div>
+
+<div id="menu">
+  <div id="menuTitle">SKYLINE CITY<br><span class="gold">GRAND PRIX</span></div>
+  <div id="menuStory">Outrace <b>Baron von Blitz</b> and lift the <b>Golden Skyline Cup!</b></div>
+  <div id="menuSpacer"></div>
+  <button id="startBtn">START RACE</button>
+  <div id="menuControls">WASD / ARROWS drive &nbsp;·&nbsp; SHIFT drift &nbsp;·&nbsp; SPACE item &nbsp;·&nbsp; P pause &nbsp;·&nbsp; R restart</div>
+</div>
+
+<div id="finish">
+  <div class="cup">🏆</div>
+  <h1 id="finishTitle">VICTORY!</h1>
+  <div id="finishGrade">GRADE S</div>
+  <div id="podium"></div>
+  <div id="finishStats"></div>
+  <button id="againBtn">RACE AGAIN</button>
+</div>
+
+<button class="touch" id="tLeft">◀</button>
+<button class="touch" id="tRight">▶</button>
+<button class="touch" id="tDrift">DRIFT</button>
+<button class="touch" id="tGas">▲</button>
+<button class="touch" id="tBrake">▼</button>
+<button class="touch" id="tItem">ITEM</button>
+<div id="testResult"></div>
+
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.min.js" } }
+</script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
